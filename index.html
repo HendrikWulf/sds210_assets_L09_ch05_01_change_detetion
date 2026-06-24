@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Map Algebra Change Detection</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border: 1px solid #e2e8f0;
+            padding: 20px;
+        }
+        h3 {
+            margin-top: 0;
+            color: #1e293b;
+            text-align: center;
+            border-bottom: 2px solid #f1f5f9;
+            padding-bottom: 10px;
+        }
+        .layout {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .panel {
+            flex: 1;
+            min-width: 200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .panel-title {
+            font-weight: bold;
+            color: #475569;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+        .math-symbol {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #94a3b8;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            grid-template-rows: repeat(3, 60px);
+            gap: 4px;
+            background: #cbd5e1;
+            border: 2px solid #94a3b8;
+            padding: 4px;
+            border-radius: 6px;
+        }
+        .cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: white;
+            font-weight: bold;
+            font-size: 1.1rem;
+            border-radius: 4px;
+            transition: all 0.3s;
+        }
+        .interactive .cell {
+            cursor: pointer;
+        }
+        .interactive .cell:hover {
+            filter: brightness(0.9);
+            transform: scale(1.05);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+        
+        /* State Colors */
+        .forest { background-color: #86efac; color: #166534; }
+        .deforested { background-color: #fcd34d; color: #92400e; }
+        .neutral { background-color: #f8fafc; color: #94a3b8; }
+        .loss { background-color: #fca5a5; color: #991b1b; }
+        .gain { background-color: #bfdbfe; color: #1e3a8a; }
+
+        .explanation {
+            margin-top: 25px;
+            padding: 15px;
+            background: #e0f2fe;
+            border-left: 4px solid #0284c7;
+            color: #0369a1;
+            border-radius: 4px;
+            line-height: 1.5;
+            font-size: 0.95rem;
+            text-align: center;
+        }
+        .highlight { font-weight: bold; font-family: monospace; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h3>Map Algebra: Change Detection Visualizer</h3>
+    <p style="text-align: center; color: #64748b; font-size: 0.9rem; margin-top: -5px;">Click any cell in the "Time 1" or "Time 2" grid to toggle its state.</p>
+    
+    <div class="layout">
+        <div class="panel">
+            <div class="panel-title">Time 1 (Past)</div>
+            <div class="grid interactive" id="grid-t1"></div>
+        </div>
+
+        <div class="math-symbol">-</div>
+
+        <div class="panel">
+            <div class="panel-title">Time 2 (Present)</div>
+            <div class="grid interactive" id="grid-t2"></div>
+        </div>
+
+        <div class="math-symbol">=</div>
+
+        <div class="panel">
+            <div class="panel-title">Change (T2 - T1)</div>
+            <div class="grid" id="grid-diff"></div>
+        </div>
+    </div>
+    
+    <div class="explanation" id="explanation">
+        Click a cell in Time 1 or Time 2 to perform array subtraction.
+    </div>
+</div>
+
+<script>
+    let t1Values = [
+        [0.8, 0.8, 0.8],
+        [0.8, 0.8, 0.8],
+        [0.8, 0.8, 0.8]
+    ];
+    let t2Values = [
+        [0.8, 0.8, 0.8],
+        [0.8, 0.8, 0.8],
+        [0.8, 0.8, 0.8]
+    ];
+
+    const gridT1 = document.getElementById('grid-t1');
+    const gridT2 = document.getElementById('grid-t2');
+    const gridDiff = document.getElementById('grid-diff');
+    const exp = document.getElementById('explanation');
+
+    function init() {
+        for(let r=0; r<3; r++) {
+            for(let c=0; c<3; c++) {
+                // T1 Cells (Interactive)
+                let cellT1 = document.createElement('div');
+                cellT1.className = 'cell forest';
+                cellT1.innerText = '0.8';
+                cellT1.onclick = () => toggleCell(1, r, c);
+                cellT1.id = `t1-${r}-${c}`;
+                gridT1.appendChild(cellT1);
+
+                // T2 Cells (Interactive)
+                let cellT2 = document.createElement('div');
+                cellT2.className = 'cell forest';
+                cellT2.innerText = '0.8';
+                cellT2.onclick = () => toggleCell(2, r, c);
+                cellT2.id = `t2-${r}-${c}`;
+                gridT2.appendChild(cellT2);
+
+                // Diff Cells
+                let cellDiff = document.createElement('div');
+                cellDiff.className = 'cell neutral';
+                cellDiff.innerText = '0.0';
+                cellDiff.id = `diff-${r}-${c}`;
+                gridDiff.appendChild(cellDiff);
+            }
+        }
+    }
+
+    function toggleCell(timeIndex, r, c) {
+        // Toggle Value based on grid clicked
+        if (timeIndex === 1) {
+            t1Values[r][c] = t1Values[r][c] === 0.8 ? 0.2 : 0.8;
+            let elT1 = document.getElementById(`t1-${r}-${c}`);
+            elT1.innerText = t1Values[r][c];
+            elT1.className = t1Values[r][c] === 0.8 ? 'cell forest' : 'cell deforested';
+        } else {
+            t2Values[r][c] = t2Values[r][c] === 0.8 ? 0.2 : 0.8;
+            let elT2 = document.getElementById(`t2-${r}-${c}`);
+            elT2.innerText = t2Values[r][c];
+            elT2.className = t2Values[r][c] === 0.8 ? 'cell forest' : 'cell deforested';
+        }
+
+        let presentVal = t2Values[r][c];
+        let pastVal = t1Values[r][c];
+        let diffVal = (presentVal - pastVal).toFixed(1);
+
+        // Clean up negative/positive zeros
+        if (diffVal === "-0.0" || diffVal === "+0.0") diffVal = "0.0";
+
+        // Update Diff UI
+        let elDiff = document.getElementById(`diff-${r}-${c}`);
+        elDiff.innerText = diffVal > 0 ? `+${diffVal}` : diffVal;
+        
+        if (diffVal < 0) {
+            elDiff.className = 'cell loss';
+        } else if (diffVal > 0) {
+            elDiff.className = 'cell gain';
+        } else {
+            elDiff.className = 'cell neutral';
+        }
+
+        // Determine text colors for explanation
+        let colT2 = presentVal === 0.8 ? '#166534' : '#92400e';
+        let colT1 = pastVal === 0.8 ? '#166534' : '#92400e';
+
+        // Update Explanation
+        if(diffVal < 0) {
+            exp.innerHTML = `Array Subtraction at <span class="highlight">[Row ${r}, Col ${c}]</span>: <br> <span class="highlight" style="color:${colT2};">${presentVal} (Present)</span> - <span class="highlight" style="color:${colT1};">${pastVal} (Past)</span> = <span class="highlight" style="color:#991b1b;">${diffVal} (Vegetation Loss)</span>`;
+        } else if (diffVal > 0) {
+            exp.innerHTML = `Array Subtraction at <span class="highlight">[Row ${r}, Col ${c}]</span>: <br> <span class="highlight" style="color:${colT2};">${presentVal} (Present)</span> - <span class="highlight" style="color:${colT1};">${pastVal} (Past)</span> = <span class="highlight" style="color:#1e3a8a;">+${diffVal} (Vegetation Gain)</span>`;
+        } else {
+            exp.innerHTML = `Array Subtraction at <span class="highlight">[Row ${r}, Col ${c}]</span>: <br> <span class="highlight" style="color:${colT2};">${presentVal} (Present)</span> - <span class="highlight" style="color:${colT1};">${pastVal} (Past)</span> = <span class="highlight" style="color:#94a3b8;">0.0 (No Change)</span>`;
+        }
+    }
+
+    init();
+</script>
+
+</body>
+</html>
